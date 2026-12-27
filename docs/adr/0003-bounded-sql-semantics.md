@@ -1,4 +1,4 @@
-# ADR 0001 — Initial bounded SQL semantics
+# ADR 0003 — Initial bounded SQL semantics
 
 - Status: **Proposed**; independent review required before acceptance.
 - Work item: [#3](https://github.com/certashift/certashift/issues/3).
