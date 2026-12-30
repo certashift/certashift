@@ -5,6 +5,7 @@ import hashlib
 import json
 import sqlite3
 import sys
+from collections import Counter
 from contextlib import closing
 from pathlib import Path
 
@@ -54,6 +55,10 @@ def snapshot(transactions, refunds, duplicate_keys):
         events.add(event)
     for (key,) in duplicate_keys:
         require(bounded_int(key) and key in ids, "diagnostic join key")
+    # Bound the diagnostic join expansion as well as each input relation.
+    counts = Counter(key for (key,) in duplicate_keys)
+    require(sum(counts[key] for _, key, _, approved in refunds if approved == 1)
+            <= MAX_ROWS, "diagnostic join row bound")
     # Independent event IDs allow two genuine, equal-valued refunds.
     return {"transactions": sorted(map(tuple, transactions)),
             "refunds": sorted(map(tuple, refunds)),
@@ -167,6 +172,11 @@ def run_suite(expected_version=None):
     }
     for label, (transactions, refunds) in invalid.items():
         results[label] = compare("safe", transactions, refunds, expected_version=expected_version)
+    oversized = compare("faulty", tx, ((1, 1, MAX_INT, 1), (2, 1, MAX_INT, 1)),
+                        ((1,),) * (MAX_ROWS // 2 + 1))
+    check(oversized.get("reason") == "diagnostic join row bound" and
+          "candidate_value" not in oversized, "diagnostic join expansion")
+    results["diagnostic_join_bound"] = oversized
     results["unknown_candidate"] = compare("arbitrary", tx, rf)
     results["engine_drift"] = compare("safe", tx, rf, expected_version="0.0.0")
     for label in (*invalid, "unknown_candidate", "engine_drift"):
